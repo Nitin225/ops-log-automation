@@ -45,11 +45,15 @@
 - v1: trigger on every `app_switch` with any extracted text — too noisy (78 predicted vs 31 actual)
 - v2: filtered address-bar noise, merged triggers within 10 sec — down to 52, but real matching (not just counts) showed only 15/31 correct
 - v3: widened merge window to 15 sec, excluded Word docs and dashboard screens from triggering — 30/31 matched on that session (70% precision)
+- v4: added `browser_navigation` (URL changes) as a second trigger, since some process switches don't involve an app switch
 
 **What didn't work**
 - Loose text filtering caught address bars and reference documents as "new processes"
 - Ran v3 across all 63 sessions — precision dropped to ~50% (recall stayed ~88%), didn't generalize like the single-session result suggested
 - Worst session showed two processes alternating every ~1 min with no `app_switch` between them — same-app case switches aren't caught by app-switch-only detection
+- v4 didn't fix this: tested on the worst session and recall actually dropped slightly (37% → 33%). Checked why — none of that session's navigation events were anywhere near the missed boundaries. Looked at the raw events right at a missed boundary and found a `browser_click`, but it was an "approve" button finishing the *previous* process, not a signal for the new one
+- Conclusion: some process switches happen on the same page with no URL change and no app switch — just a click that closes out one case before the next begins elsewhere in the log. Hard to catch reliably with the current signals
 
-**Next**
-- Add in-app signals (URL changes, text changes within same app) as boundary triggers, then re-evaluate on all sessions
+**Decision**
+- Keeping v3 as the working baseline — v4 added complexity without improving results
+- Treating same-page/no-navigation transitions as a known limitation rather than continuing to chase it, per the task's own "good enough is your call" guidance
