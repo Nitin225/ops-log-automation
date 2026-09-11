@@ -35,3 +35,21 @@
 **AI use**
 - Used AI to help interpret the schema, translate the Japanese process/UI text, and think through the event-to-process pattern
 - Double-checked all findings above against the actual log/screenshot output before writing them down
+
+## Day 2 — Segmentation baseline
+
+**What I was thinking**
+- Start simple with a rule-based approach, measure it against ground truth instead of guessing if it's good
+
+**What I tried**
+- v1: trigger on every `app_switch` with any extracted text — too noisy (78 predicted vs 31 actual)
+- v2: filtered address-bar noise, merged triggers within 10 sec — down to 52, but real matching (not just counts) showed only 15/31 correct
+- v3: widened merge window to 15 sec, excluded Word docs and dashboard screens from triggering — 30/31 matched on that session (70% precision)
+
+**What didn't work**
+- Loose text filtering caught address bars and reference documents as "new processes"
+- Ran v3 across all 63 sessions — precision dropped to ~50% (recall stayed ~88%), didn't generalize like the single-session result suggested
+- Worst session showed two processes alternating every ~1 min with no `app_switch` between them — same-app case switches aren't caught by app-switch-only detection
+
+**Next**
+- Add in-app signals (URL changes, text changes within same app) as boundary triggers, then re-evaluate on all sessions
