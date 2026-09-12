@@ -57,3 +57,22 @@
 **Decision**
 - Keeping v3 as the working baseline — v4 added complexity without improving results
 - Treating same-page/no-navigation transitions as a known limitation rather than continuing to chase it, per the task's own "good enough is your call" guidance
+
+
+## Day 3 — Segment labeling
+
+**What I was thinking**
+- Boundaries alone aren't enough — need consistent labels per segment for `segments.jsonl`
+
+**What I tried**
+- v1: label from the boundary event's URL/window title — failed badly, since the same URL route (`#/leave-applications`) is reused across different simulated systems (Finance, HR) for different actual processes
+- v2: label from extracted_text keyword matching on the full text, using majority vote across the whole segment duration — better, but investigation showed many segments defaulted to the same one label (`bank_reconciliation`) due to ties: sidebar/menu text lists all 15 process names together, so they all got counted equally and the first one in the dictionary always won the tie
+- v3: skip any event where 3+ process keywords appear together (sidebar) — fixed the tie issue but was too aggressive; `unlabeled` jumped from 696 to 1,962 segments because most real content also has the sidebar nearby
+- v4: instead of skipping the whole event, skip only keyword matches immediately followed by a number (sidebar nav badges look like "経費精算承認 4") — this kept genuine content while filtering out sidebar noise
+
+**Result**
+- Ran v4 across all 63 Dataset A sessions: all 15 known processes are now represented (previously only 8 showed up), and unlabeled dropped to ~22% (717/3298)
+
+**Decision**
+- Stopping here — labels aren't perfect (task says label text itself isn't evaluated, only consistency and boundary correctness), and further tightening had diminishing returns
+- Moving to Dataset B next since Step 2 and Step 3 still need most of the remaining days
