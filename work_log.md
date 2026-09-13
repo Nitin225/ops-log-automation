@@ -76,3 +76,28 @@
 **Decision**
 - Stopping here — labels aren't perfect (task says label text itself isn't evaluated, only consistency and boundary correctness), and further tightening had diminishing returns
 - Moving to Dataset B next since Step 2 and Step 3 still need most of the remaining days
+
+## Day 4 — Dataset B segmentation, Step 2 analysis, Step 3 prototype
+
+**Dataset B segmentation**
+- Found Dataset B's actual processes via sidebar-style text patterns (different from A — logistics, IT, HR applications)
+- Built a Dataset B-specific keyword dictionary, reused the Day 2-3 pipeline
+- Result: 268 segments, 15 sessions, 23 labels, ~18% unlabeled — accepted as "good enough"
+- Exported `outputs/segments.jsonl` in the required format
+
+**Step 2 — analysis and priority**
+- Ranked processes by total time (frequency × duration); checked session spread and variance for top candidates
+- `inventory_management` had the highest total time but turned out to be a mislabeled mix of several processes sharing one UI pattern
+- Found the real signal by drilling into raw events: a generic "select case → fill note → approve" interaction repeated across 5 modules (`pi`, `la`, `ob`, `si`, `rt`) — 629 occurrences total, `pi` (payment items) alone at 240
+- Prioritized this pattern over any single labeled process — most frequent, most consistent, simplest structure in the dataset
+- Scoped Step 3 to the `pi` module specifically, designed to be reusable for the other 4 later
+
+**Step 3 — automation prototype**
+- Considered full browser automation but rejected it — auto-approving payment cases without human review is a governance risk
+- Checked if real comment text could be reconstructed from logs — found `clipboard_change.text_content` and `browser_form_input.value` are both null (redacted), so comments can't be replayed from history
+- Built `src/pi_review_assistant.py`: rule-based classifier (duplicate flag, amount threshold, days pending) that marks each case `auto_fillable` or `needs_review`, with a template comment for auto-fillable ones
+- Supports CSV input; didn't build end-to-end UI automation — the value is in the triage logic, not clicking through a mocked UI
+
+**AI use**
+- Used AI to debug notebook errors, structure analysis code, and think through the automation risk trade-off
+- All numbers/findings came from running code against actual data
