@@ -1,0 +1,5 @@
+case_id,amount,vendor,days_pending,is_duplicate,status,comment_or_reason
+PI-2026-001,15000,ABC商事,2,False,auto_fillable,処理完了 — ABC商事 宛て、金額確認済み。
+PI-2026-002,250000,XYZ工業,5,False,needs_review,high value
+PI-2026-003,8000,DEF株式会社,20,False,needs_review,aged
+PI-2026-004,12000,GHI商店,1,True,needs_review,duplicate
