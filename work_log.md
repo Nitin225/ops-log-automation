@@ -101,3 +101,21 @@
 **AI use**
 - Used AI to debug notebook errors, structure analysis code, and think through the automation risk trade-off
 - All numbers/findings came from running code against actual data
+
+## Day 5 — Improved the automation prototype
+
+**What I did**
+- Extracted real payment amounts from Dataset B's extracted_text (114 values found via regex) to check whether the hardcoded ¥100,000 threshold was reasonable
+- Found the actual distribution: median ¥29,690, but highly skewed (max ¥3.16M) — the 75th percentile came out to ¥123,224, close to my original guess but now data-justified instead of arbitrary
+- Refactored `pi_review_assistant.py`:
+  - Replaced the hardcoded threshold with a `ModuleConfig` dataclass, so the same classification logic can be reused for the other 4 modules (`la`, `ob`, `si`, `rt`) later by supplying a different config — not implemented yet, just designed for it
+  - Added CSV export (`outputs/pi_review_summary.csv`) so results are a usable artifact, not just console output
+  - Added CSV input support so the tool isn't limited to the 4 hardcoded demo cases
+
+**Clarified an important limitation while explaining the tool**
+- The tool's classification logic is fully dynamic — it can handle any case, not just the 4 hardcoded examples (confirmed by testing with a 5th, previously-unseen case)
+- The tool itself does NOT automatically pull case data from Dataset B's raw logs — it expects a case list (CSV) as input. I'd assumed this wasn't recoverable because clipboard/form-input content is redacted in the logs (text_length present, text_content null)
+
+**Open question going into Day 6**
+- Realized the 4 demo cases were fully made up, not pulled from the dataset at all — even though amount data (114 values) was sitting right there from earlier analysis. Decided this was worth revisiting rather than accepting as a fixed limitation: the comment text is redacted, but amount and vendor name might still be recoverable from `extracted_text` near each `btn-pi-ok` click, since those aren't the redacted clipboard field
+- Did not resolve this today — flagged it to check first thing on Day 6 before writing it into the report as a limitation
