@@ -121,7 +121,7 @@
 - Did not resolve this today — flagged it to check first thing on Day 6 before writing it into the report as a limitation
 
 
-## Day 6 — Tried recovering real case data, added a second module as proof-of-extensibility
+## Day 6 — Tried recovering real case data, added a second module, hardened the prototype
 
 **What I did**
 - Went back to the "4 hardcoded demo cases" issue from Day 5 instead of treating it as settled. Tried to actually recover real case data (amount + vendor) from Dataset B's raw logs, near each `btn-pi-ok` click, since I still had the regex from the earlier amount-distribution analysis
@@ -132,9 +132,12 @@
 - This isn't just a "prototype used fake data" gap — it's a real finding: log-based screen-scraping isn't a workable way to source case data for this kind of automation. A real deployment would need direct system/API access, not log-mining
 
 **Extensibility check**
-- Built a second, much smaller module (`src/la_review_assistant.py`) for leave applications, using different but analogous rules (leave type + duration + duplicate flag instead of amount) to check whether the `pi` module's design pattern (classify as auto-fillable vs needs-review) generalizes
+- Built a second, much smaller module (`src/la_review_assistant.py`) for leave applications, using different but analogous rules (leave type + duration instead of amount) to check whether the `pi` module's design pattern (classify as auto-fillable vs needs-review) generalizes
 - Kept it intentionally minimal — no CSV support, no full docstring — since the goal was just to prove the pattern transfers, not to build a second full deliverable
 
+**Prototype hardening**
+- Replaced the manual `is_duplicate_flag` input in `pi_review_assistant.py` with actual duplicate-detection logic — it now matches cases by vendor + amount within a batch instead of requiring someone to already know a case is a duplicate
+- Added input validation so a malformed CSV row is reported with a specific reason and skipped, instead of crashing the whole run
+
 **Decision**
-- Not building out the remaining 3 modules (`ob`, `si`, `rt`) — one extensibility example is enough to support the design claim, and the report still needs to be written with 1 day left
-- Stopping further prototype work here
+- Not building out the remaining 3 modules (`ob`, `si`, `rt`) — one extensibility example is enough to support the design claim
