@@ -119,3 +119,22 @@
 **Open question going into Day 6**
 - Realized the 4 demo cases were fully made up, not pulled from the dataset at all — even though amount data (114 values) was sitting right there from earlier analysis. Decided this was worth revisiting rather than accepting as a fixed limitation: the comment text is redacted, but amount and vendor name might still be recoverable from `extracted_text` near each `btn-pi-ok` click, since those aren't the redacted clipboard field
 - Did not resolve this today — flagged it to check first thing on Day 6 before writing it into the report as a limitation
+
+
+## Day 6 — Tried recovering real case data, added a second module as proof-of-extensibility
+
+**What I did**
+- Went back to the "4 hardcoded demo cases" issue from Day 5 instead of treating it as settled. Tried to actually recover real case data (amount + vendor) from Dataset B's raw logs, near each `btn-pi-ok` click, since I still had the regex from the earlier amount-distribution analysis
+- Searched the ±10 events around each of the 240 `pi`-module approval clicks for amount and vendor mentions in `extracted_text`
+
+**Result**
+- Only 2 out of 240 cases had both amount and vendor recoverable nearby. Confirms what I suspected on Day 5 — `extracted_text` is only populated on a small fraction of events, and even when populated, rarely has both fields together
+- This isn't just a "prototype used fake data" gap — it's a real finding: log-based screen-scraping isn't a workable way to source case data for this kind of automation. A real deployment would need direct system/API access, not log-mining
+
+**Extensibility check**
+- Built a second, much smaller module (`src/la_review_assistant.py`) for leave applications, using different but analogous rules (leave type + duration + duplicate flag instead of amount) to check whether the `pi` module's design pattern (classify as auto-fillable vs needs-review) generalizes
+- Kept it intentionally minimal — no CSV support, no full docstring — since the goal was just to prove the pattern transfers, not to build a second full deliverable
+
+**Decision**
+- Not building out the remaining 3 modules (`ob`, `si`, `rt`) — one extensibility example is enough to support the design claim, and the report still needs to be written with 1 day left
+- Stopping further prototype work here

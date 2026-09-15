@@ -23,7 +23,7 @@ business-rule templates, not reconstructed historical text.
 
 import csv
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -52,11 +52,68 @@ class PaymentCase:
     amount: float
     vendor: str
     days_pending: int
-    is_duplicate_flag: bool
 
 
-def classify_case(case: PaymentCase, config: ModuleConfig) -> Literal["auto_fillable", "needs_review"]:
-    if case.is_duplicate_flag:
+class ValidationError(Exception):
+    """Raised when a row of input data is malformed — caught and reported
+    per-row rather than crashing the whole batch."""
+    pass
+
+
+def validate_row(row: dict) -> PaymentCase:
+    """Convert and sanity-check one input row before it reaches the
+    classification logic. Fails loudly and specifically, rather than
+    letting a bad value silently become 0 or crash deep in the pipeline."""
+    required = ["case_id", "amount", "vendor", "days_pending"]
+    for field_name in required:
+        if field_name not in row or str(row[field_name]).strip() == "":
+            raise ValidationError(f"missing required field '{field_name}'")
+
+    try:
+        amount = float(str(row["amount"]).replace(",", ""))
+    except ValueError:
+        raise ValidationError(f"amount '{row['amount']}' is not a valid number")
+    if amount <= 0:
+        raise ValidationError(f"amount must be positive, got {amount}")
+
+    try:
+        days_pending = int(row["days_pending"])
+    except ValueError:
+        raise ValidationError(f"days_pending '{row['days_pending']}' is not a valid integer")
+    if days_pending < 0:
+        raise ValidationError(f"days_pending cannot be negative, got {days_pending}")
+
+    vendor = str(row["vendor"]).strip()
+    if not vendor:
+        raise ValidationError("vendor is empty")
+
+    return PaymentCase(
+        case_id=str(row["case_id"]).strip(),
+        amount=amount,
+        vendor=vendor,
+        days_pending=days_pending,
+    )
+
+
+def detect_duplicates(cases: list[PaymentCase]) -> set[str]:
+    """Flag cases as duplicates based on matching (vendor, amount) pairs
+    within the same batch — a simple, explainable stand-in for what a real
+    deployment would check against recent transaction history in the
+    client's system. Returns the set of case_ids flagged as duplicates
+    (all but the first occurrence of each matching pair)."""
+    seen = {}
+    duplicate_ids = set()
+    for case in cases:
+        key = (case.vendor, round(case.amount, 2))
+        if key in seen:
+            duplicate_ids.add(case.case_id)
+        else:
+            seen[key] = case.case_id
+    return duplicate_ids
+
+
+def classify_case(case: PaymentCase, config: ModuleConfig, is_duplicate: bool) -> Literal["auto_fillable", "needs_review"]:
+    if is_duplicate:
         return "needs_review"
     if case.amount > config.high_value_threshold:
         return "needs_review"
@@ -69,41 +126,43 @@ def generate_comment(case: PaymentCase, config: ModuleConfig) -> str:
     return config.comment_template.format(vendor=case.vendor)
 
 
-def load_cases_from_csv(filepath: str) -> list[PaymentCase]:
+def load_cases_from_csv(filepath: str) -> tuple[list[PaymentCase], list[str]]:
+    """Returns (valid_cases, error_messages). Bad rows are skipped and
+    reported, not allowed to crash the whole run."""
     cases = []
+    errors = []
     with open(filepath, encoding="utf-8") as f:
         reader = csv.DictReader(f)
-        for row in reader:
-            cases.append(PaymentCase(
-                case_id=row["case_id"],
-                amount=float(row["amount"]),
-                vendor=row["vendor"],
-                days_pending=int(row["days_pending"]),
-                is_duplicate_flag=row["is_duplicate_flag"].lower() == "true",
-            ))
-    return cases
+        for i, row in enumerate(reader, start=2):  # row 1 is the header
+            try:
+                cases.append(validate_row(row))
+            except ValidationError as e:
+                case_id = row.get("case_id", "?")
+                errors.append(f"row {i} (case_id={case_id}): {e}")
+    return cases, errors
 
 
 def run_batch(cases: list[PaymentCase], config: ModuleConfig, output_csv: str = None):
+    duplicate_ids = detect_duplicates(cases)
     results = []
 
     print(f"{'Case ID':<15} {'Status':<20} {'Detail'}")
     print("-" * 70)
 
     for case in cases:
-        status = classify_case(case, config)
+        is_dup = case.case_id in duplicate_ids
+        status = classify_case(case, config, is_dup)
+
         if status == "auto_fillable":
-            comment = generate_comment(case, config)
-            detail = comment
+            detail = generate_comment(case, config)
         else:
             reasons = []
-            if case.is_duplicate_flag:
+            if is_dup:
                 reasons.append("duplicate")
             if case.amount > config.high_value_threshold:
                 reasons.append("high value")
             if case.days_pending > config.aged_days_threshold:
                 reasons.append("aged")
-            comment = ""
             detail = ", ".join(reasons)
 
         print(f"{case.case_id:<15} {status.upper():<20} {detail}")
@@ -112,7 +171,7 @@ def run_batch(cases: list[PaymentCase], config: ModuleConfig, output_csv: str = 
             "amount": case.amount,
             "vendor": case.vendor,
             "days_pending": case.days_pending,
-            "is_duplicate": case.is_duplicate_flag,
+            "is_duplicate": is_dup,
             "status": status,
             "comment_or_reason": detail,
         })
@@ -137,13 +196,20 @@ def run_batch(cases: list[PaymentCase], config: ModuleConfig, output_csv: str = 
 
 if __name__ == "__main__":
     if len(sys.argv) > 1:
-        cases = load_cases_from_csv(sys.argv[1])
+        cases, errors = load_cases_from_csv(sys.argv[1])
+        if errors:
+            print(f"Skipped {len(errors)} invalid row(s):")
+            for e in errors:
+                print(f"  - {e}")
+            print()
     else:
+        # Demo cases — includes a deliberate vendor+amount repeat to show
+        # duplicate detection working, not just a manual flag
         cases = [
-            PaymentCase("PI-2026-001", amount=15000, vendor="ABC商事", days_pending=2, is_duplicate_flag=False),
-            PaymentCase("PI-2026-002", amount=250000, vendor="XYZ工業", days_pending=5, is_duplicate_flag=False),
-            PaymentCase("PI-2026-003", amount=8000, vendor="DEF株式会社", days_pending=20, is_duplicate_flag=False),
-            PaymentCase("PI-2026-004", amount=12000, vendor="GHI商店", days_pending=1, is_duplicate_flag=True),
+            PaymentCase("PI-2026-001", amount=15000, vendor="ABC商事", days_pending=2),
+            PaymentCase("PI-2026-002", amount=250000, vendor="XYZ工業", days_pending=5),
+            PaymentCase("PI-2026-003", amount=8000, vendor="DEF株式会社", days_pending=20),
+            PaymentCase("PI-2026-004", amount=15000, vendor="ABC商事", days_pending=1),  # duplicate of 001
         ]
 
     run_batch(cases, PI_CONFIG, output_csv="outputs/pi_review_summary.csv")
