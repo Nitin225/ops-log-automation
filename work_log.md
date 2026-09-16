@@ -141,3 +141,9 @@
 
 **Decision**
 - Not building out the remaining 3 modules (`ob`, `si`, `rt`) — one extensibility example is enough to support the design claim
+
+
+## Day 7
+
+- Added and updated the `README.md` file 
+- Worked on the project report
